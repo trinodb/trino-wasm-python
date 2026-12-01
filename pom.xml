@@ -129,6 +129,7 @@
                         <configuration>
                             <name>io.trino.wasm.python.Python</name>
                             <wasmFile>${project.build.directory}/wasm/python-host-opt.wasm</wasmFile>
+                            <methodSplitting>true</methodSplitting>
                         </configuration>
                     </execution>
                 </executions>
