@@ -50,7 +50,7 @@ EOF
 
 RUN <<EOF
 mkdir -p /build/zlib
-curl -L https://www.zlib.net/zlib-1.3.2.tar.gz | \
+curl -L https://www.zlib.net/zlib-1.4.tar.gz | \
   tar -xz --strip-components 1 -C /build/zlib
 EOF
 
