@@ -33,6 +33,59 @@ static PyObject* guestFunction;
 static const u8* trinoArgType;
 static const u8* trinoReturnType;
 
+// The image ships the bytecode of the standard library and of the installed packages as legacy
+// "module.pyc" files next to "module.py". Python prefers the source in that case, and nothing
+// writes a bytecode cache, so every instance would compile each module it imports again.
+// Prefer the shipped bytecode instead. Modules without bytecode, such as the guest code, still load
+// from source.
+static const char* const PREFER_BYTECODE =
+    "import sys\n"
+    "from importlib import machinery\n"
+    "sys.path_hooks.insert(0, machinery.FileFinder.path_hook(\n"
+    "    (machinery.ExtensionFileLoader, machinery.EXTENSION_SUFFIXES),\n"
+    "    (machinery.SourcelessFileLoader, machinery.BYTECODE_SUFFIXES),\n"
+    "    (machinery.SourceFileLoader, machinery.SOURCE_SUFFIXES)))\n"
+    "sys.path_importer_cache.clear()\n";
+
+// Standard library modules that guest code and the installed packages commonly import. They are
+// imported before the snapshot, so that no instance imports them again.
+// A module must not import "random", directly or through another module, because the generator is
+// seeded when "random" is imported, and then all instances would share the seed of the snapshot.
+// That excludes, among others, tempfile, urllib.request, secrets and statistics.
+static const char* const PRELOADED_MODULES[] = {
+    "annotationlib",
+    "ast",
+    "base64",
+    "bisect",
+    "contextvars",
+    "copy",
+    "dataclasses",
+    "email.message",
+    "email.parser",
+    "email.utils",
+    "fnmatch",
+    "fractions",
+    "hashlib",
+    "heapq",
+    "hmac",
+    "http.client",
+    "inspect",
+    "json",
+    "logging",
+    "platform",
+    "pprint",
+    "shutil",
+    "socket",
+    "string",
+    "struct",
+    "textwrap",
+    "threading",
+    "typing",
+    "urllib.parse",
+    "weakref",
+    NULL,
+};
+
 static PyObject* loadModule(const char* name);
 static PyObject* findFunction(PyObject* module, const char* name);
 
@@ -1014,6 +1067,10 @@ int main(const int argc, char* argv[])
     Py_Initialize();
     DEBUG("Python initialized");
 
+    if (PyRun_SimpleString(PREFER_BYTECODE) != 0) {
+        FATAL("Failed to prefer bytecode over source");
+    }
+
     PyDateTime_IMPORT;
 
     emptyTuple = PyTuple_New(0);
@@ -1029,6 +1086,16 @@ int main(const int argc, char* argv[])
     trinoErrorResultFunction = findFunction(trinoModule, "_trino_error_result");
     decimalToStringFunction = findFunction(trinoModule, "_decimal_to_string");
     numberToStringFunction = findFunction(trinoModule, "_number_to_string");
+
+    PyObject* randomName = PyUnicode_FromString("random");
+    for (const char* const* name = PRELOADED_MODULES; *name != NULL; name++) {
+        Py_DECREF(loadModule(*name));
+        PyObject* random = PyImport_GetModule(randomName);
+        if (random != NULL) {
+            FATAL("Module '%s' imports 'random', which must not be imported before the snapshot", *name);
+        }
+    }
+    Py_DECREF(randomName);
 
     DEBUG("Python host initialized");
     return 0;
