@@ -33,6 +33,20 @@ static PyObject* guestFunction;
 static const u8* trinoArgType;
 static const u8* trinoReturnType;
 
+// The image ships the bytecode of the standard library and of the installed packages as legacy
+// "module.pyc" files next to "module.py". Python prefers the source in that case, and nothing
+// writes a bytecode cache, so every instance would compile each module it imports again.
+// Prefer the shipped bytecode instead. Modules without bytecode, such as the guest code, still load
+// from source.
+static const char* const PREFER_BYTECODE =
+    "import sys\n"
+    "from importlib import machinery\n"
+    "sys.path_hooks.insert(0, machinery.FileFinder.path_hook(\n"
+    "    (machinery.ExtensionFileLoader, machinery.EXTENSION_SUFFIXES),\n"
+    "    (machinery.SourcelessFileLoader, machinery.BYTECODE_SUFFIXES),\n"
+    "    (machinery.SourceFileLoader, machinery.SOURCE_SUFFIXES)))\n"
+    "sys.path_importer_cache.clear()\n";
+
 static PyObject* loadModule(const char* name);
 static PyObject* findFunction(PyObject* module, const char* name);
 
@@ -1013,6 +1027,10 @@ int main(const int argc, char* argv[])
 
     Py_Initialize();
     DEBUG("Python initialized");
+
+    if (PyRun_SimpleString(PREFER_BYTECODE) != 0) {
+        FATAL("Failed to prefer bytecode over source");
+    }
 
     PyDateTime_IMPORT;
 
