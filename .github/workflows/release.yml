@@ -91,8 +91,8 @@ jobs:
         run: |
           git status
           git describe
-          git push origin master
-          git push origin --tags
+          # Single pack: a separate tag-only push is rejected by GitHub with "missing necessary objects"
+          git push --atomic origin master "refs/tags/${VERSION}"
 
       - name: Unlock branch after a release
         uses: github/lock@v3
