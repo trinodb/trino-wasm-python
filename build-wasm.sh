@@ -26,6 +26,12 @@ rm -rf "${TARGET_DIR}"/python
 cp -a ${PYTHON_PATH}/lib/python3.15 ${TARGET_DIR}/python
 cp /work/trino.py ${TARGET_DIR}/python/site-packages/
 
+# The Dockerfile removes concurrent and subprocess, and WASI Python lacks _ctypes.
+# Keep source for tracebacks and bytecode to avoid compiling it before imports fail.
+# Recheck these import paths when updating Python or the build image.
+find "${TARGET_DIR}"/python/{asyncio,ctypes} \( -name '*.py' -o -name '*.pyc' \) \
+    ! -name '__init__.py*' ! -name 'base_events.py*' -delete
+
 wasi-vfs pack ${TARGET_DIR}/python-host.wasm \
     --dir ${TARGET_DIR}/python::/opt/wasi-python/lib/python3.15 \
     --output ${TARGET_DIR}/python-host-packed.wasm
