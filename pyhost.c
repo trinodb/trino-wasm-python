@@ -171,6 +171,17 @@ static void skipType(const u8** const type)
     }
 }
 
+static i64 floorDiv(const i64 value, const i64 divisor)
+{
+    return value / divisor - (value % divisor < 0);
+}
+
+static i64 floorMod(const i64 value, const i64 divisor)
+{
+    const i64 remainder = value % divisor;
+    return remainder < 0 ? remainder + divisor : remainder;
+}
+
 static PyObject* doBuildArgs(const u8** const type, const u8** const data)
 {
     const bool present = readI8(data);
@@ -302,7 +313,7 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
         }
         case TIMESTAMP: {
             const i64 ts = readI64(data);
-            const time_t time = ts / MICROSECONDS;
+            const time_t time = floorDiv(ts, MICROSECONDS);
             const struct tm* t = gmtime(&time);
             const int year = t->tm_year + 1900;
             const int month = t->tm_mon + 1;
@@ -310,13 +321,13 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
             const int hour = t->tm_hour;
             const int minute = t->tm_min;
             const int second = t->tm_sec;
-            const int usecond = ts % MICROSECONDS;
+            const int usecond = floorMod(ts, MICROSECONDS);
             return checked(PyDateTime_FromDateAndTime(year, month, day, hour, minute, second, usecond));
         }
         case TIMESTAMP_WITH_TIME_ZONE: {
             const i64 ts = readI64(data);
             const i16 offset = readI16(data);
-            const time_t time = ts / MICROSECONDS + offset * 60;
+            const time_t time = floorDiv(ts, MICROSECONDS) + offset * 60;
             const struct tm* t = gmtime(&time);
             const int year = t->tm_year + 1900;
             const int month = t->tm_mon + 1;
@@ -324,7 +335,7 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
             const int hour = t->tm_hour;
             const int minute = t->tm_min;
             const int second = t->tm_sec;
-            const int usecond = ts % MICROSECONDS;
+            const int usecond = floorMod(ts, MICROSECONDS);
             PyObject* delta = checked(PyDelta_FromDSU(0, offset * 60, 0));
             PyObject* tz = checked(PyTimeZone_FromOffset(delta));
             return checked(PyDateTimeAPI->DateTime_FromDateAndTime(
