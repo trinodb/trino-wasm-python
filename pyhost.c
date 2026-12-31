@@ -517,6 +517,20 @@ static bool appendBytesAttr(PyObject* input, Buffer* buffer, const char* attr, c
     return true;
 }
 
+static bool appendIPv6Address(PyObject* input, Buffer* buffer)
+{
+    int isIPv6 = PyObject_IsInstance(input, ipaddressV6Class);
+    if (isIPv6 != 1) {
+        if (isIPv6 == 0) {
+            PyErr_Format(PyExc_TypeError, "expected an instance of type '%N' or '%N'",
+                         ipaddressV4Class, ipaddressV6Class);
+        }
+        resultError(input, "IPADDRESS");
+        return false;
+    }
+    return appendBytesAttr(input, buffer, "packed", "IPADDRESS");
+}
+
 static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
 {
     bool present = input != Py_None;
@@ -860,20 +874,22 @@ static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
             return appendBytesAttr(input, buffer, "bytes", "UUID");
         }
         case IPADDRESS: {
-            if (PyObject_IsInstance(input, ipaddressV4Class) == 1) {
-                input = PyObject_GetAttrString(input, "ipv6_mapped");
-                if (input == NULL) {
+            int isIPv4 = PyObject_IsInstance(input, ipaddressV4Class);
+            if (isIPv4 == -1) {
+                resultError(input, "IPADDRESS");
+                return false;
+            }
+            PyObject* mapped = NULL;
+            if (isIPv4) {
+                mapped = PyObject_GetAttrString(input, "ipv6_mapped");
+                if (mapped == NULL) {
                     resultError(input, "IPADDRESS");
                     return false;
                 }
             }
-            if (PyObject_IsInstance(input, ipaddressV6Class) != 1) {
-                PyErr_Format(PyExc_TypeError, "expected an instance of type '%N' or '%N'",
-                             ipaddressV4Class, ipaddressV6Class);
-                resultError(input, "IPADDRESS");
-                return false;
-            }
-            return appendBytesAttr(input, buffer, "packed", "IPADDRESS");
+            bool success = appendIPv6Address(mapped ? mapped : input, buffer);
+            Py_XDECREF(mapped);
+            return success;
         }
     }
     FATAL("Unsupported Trino type %d", trinoType);
