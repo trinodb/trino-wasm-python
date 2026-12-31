@@ -835,7 +835,7 @@ static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
                 return false;
             }
             const i64 value =
-                PyDateTime_DELTA_GET_DAYS(input) * (24 * 60 * 60 * 1000) +
+                (i64)PyDateTime_DELTA_GET_DAYS(input) * (24 * 60 * 60 * 1000) +
                 PyDateTime_DELTA_GET_SECONDS(input) * 1000 +
                 (PyDateTime_DELTA_GET_MICROSECONDS(input) + 500) / 1000;
             bufferAppendI64(buffer, value);
