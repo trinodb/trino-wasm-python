@@ -24,6 +24,17 @@ cmake --build ${TARGET_DIR} --verbose
 rm -rf "${TARGET_DIR}"/python
 
 cp -a ${PYTHON_PATH}/lib/python3.15 ${TARGET_DIR}/python
+
+# Drop redundant bytecode for modules frozen into WASI Python. Keep sources for tracebacks.
+wasmtime --dir "${TARGET_DIR}/python::/opt/wasi-python/lib/python3.15" "${PYTHON_PATH}/bin/python3.wasm" -IBS - <<'PY'
+import _imp
+import sys
+from pathlib import Path
+
+for name in _imp._frozen_module_names():
+    Path(sys._stdlib_dir, name.replace(".", "/") + ".pyc").unlink(missing_ok=True)
+PY
+
 cp /work/trino.py ${TARGET_DIR}/python/site-packages/
 
 wasi-vfs pack ${TARGET_DIR}/python-host.wasm \
