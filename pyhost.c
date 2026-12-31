@@ -182,6 +182,14 @@ static i64 floorMod(const i64 value, const i64 divisor)
     return remainder < 0 ? remainder + divisor : remainder;
 }
 
+static PyObject* buildTimeZone(const i16 offset)
+{
+    PyObject* delta = checked(PyDelta_FromDSU(0, offset * 60, 0));
+    PyObject* tz = PyTimeZone_FromOffset(delta);
+    Py_DECREF(delta);
+    return checked(tz);
+}
+
 static PyObject* doBuildArgs(const u8** const type, const u8** const data)
 {
     const bool present = readI8(data);
@@ -306,10 +314,11 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
             const int minute = time / (60 * MICROSECONDS) % 60;
             const int second = time / MICROSECONDS % 60;
             const int usecond = time % MICROSECONDS;
-            PyObject* delta = checked(PyDelta_FromDSU(0, offset * 60, 0));
-            PyObject* tz = checked(PyTimeZone_FromOffset(delta));
-            return checked(PyDateTimeAPI->Time_FromTime(
-                hour, minute, second, usecond, tz, PyDateTimeAPI->TimeType));
+            PyObject* tz = buildTimeZone(offset);
+            PyObject* value = PyDateTimeAPI->Time_FromTime(
+                hour, minute, second, usecond, tz, PyDateTimeAPI->TimeType);
+            Py_DECREF(tz);
+            return checked(value);
         }
         case TIMESTAMP: {
             const i64 ts = readI64(data);
@@ -336,10 +345,11 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
             const int minute = t->tm_min;
             const int second = t->tm_sec;
             const int usecond = floorMod(ts, MICROSECONDS);
-            PyObject* delta = checked(PyDelta_FromDSU(0, offset * 60, 0));
-            PyObject* tz = checked(PyTimeZone_FromOffset(delta));
-            return checked(PyDateTimeAPI->DateTime_FromDateAndTime(
-                year, month, day, hour, minute, second, usecond, tz, PyDateTimeAPI->DateTimeType));
+            PyObject* tz = buildTimeZone(offset);
+            PyObject* value = PyDateTimeAPI->DateTime_FromDateAndTime(
+                year, month, day, hour, minute, second, usecond, tz, PyDateTimeAPI->DateTimeType);
+            Py_DECREF(tz);
+            return checked(value);
         }
         case INTERVAL_YEAR_TO_MONTH: {
             const i32 months = readI32(data);
