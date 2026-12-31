@@ -1059,6 +1059,15 @@ int main(const int argc, char* argv[])
     decimalToStringFunction = findFunction(trinoModule, "_decimal_to_string");
     numberToStringFunction = findFunction(trinoModule, "_number_to_string");
 
+    // Load jmespath and its dependencies (including inspect and json) once
+    // before Wizer snapshots the interpreter.
+    Py_DECREF(loadModule("jmespath"));
+
+    // Importing random seeds its generator. Each instance must get its own seed.
+    if (PyDict_ContainsString(PyImport_GetModuleDict(), "random") != 0) {
+        FATAL("Module 'random' must not be imported before the snapshot");
+    }
+
     DEBUG("Python host initialized");
     return 0;
 }
