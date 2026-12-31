@@ -182,12 +182,14 @@ static i64 floorMod(const i64 value, const i64 divisor)
     return remainder < 0 ? remainder + divisor : remainder;
 }
 
-static PyObject* doBuildArgs(const u8** const type, const u8** const data)
+static PyObject* doBuildArgs(const u8** const type, const u8** const data, bool arrayElement)
 {
     const bool present = readI8(data);
     if (!present) {
         DEBUG("buildArgs: present=false");
-        skipType(type);
+        if (!arrayElement) {
+            skipType(type);
+        }
         return Py_None;
     }
 
@@ -200,7 +202,7 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
             DEBUG("buildArgs: fieldCount=%d", count);
             PyObject* tuple = checked(PyTuple_New(count));
             for (i32 i = 0; i < count; i++) {
-                PyObject* value = doBuildArgs(type, data);
+                PyObject* value = doBuildArgs(type, data, false);
                 PyTuple_SET_ITEM(tuple, i, value);
             }
             return tuple;
@@ -212,10 +214,11 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
             PyObject* list = checked(PyList_New(count));
             for (i32 i = 0; i < count; i++) {
                 *type = savedType;
-                PyObject* value = doBuildArgs(type, data);
+                PyObject* value = doBuildArgs(type, data, true);
                 PyList_SET_ITEM(list, i, value);
             }
-            if (count == 0) {
+            // Empty arrays and arrays ending in null still need to skip the type.
+            if (*type == savedType) {
                 skipType(type);
             }
             return list;
@@ -227,8 +230,8 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
             PyObject* dict = checked(PyDict_New());
             for (i32 i = 0; i < count; i++) {
                 *type = savedType;
-                PyObject* key = doBuildArgs(type, data);
-                PyObject* value = doBuildArgs(type, data);
+                PyObject* key = doBuildArgs(type, data, false);
+                PyObject* value = doBuildArgs(type, data, false);
                 if (PyDict_SetItem(dict, key, value) == -1) {
                     PyErr_Print();
                     FATAL("Failed to set dictionary item");
@@ -392,7 +395,7 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
 static PyObject* buildArgs(const u8* data)
 {
     const u8* type = trinoArgType;
-    return doBuildArgs(&type, &data);
+    return doBuildArgs(&type, &data, false);
 }
 
 static void resultError(PyObject* resultValue, const char* trinoType)
@@ -521,16 +524,20 @@ static bool appendBytesAttr(PyObject* input, Buffer* buffer, const char* attr, c
     return true;
 }
 
-static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
+static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer, bool arrayElement)
 {
     bool present = input != Py_None;
     bufferAppendI8(buffer, present);
     if (!present) {
         DEBUG("buildResult: present=false");
-        skipType(type);
+        if (!arrayElement) {
+            skipType(type);
+        }
         return true;
     }
 
+    // Only nested results can have another type following them.
+    const u8* start = *type;
     const TrinoType trinoType = readI32(type);
     DEBUG("buildResult: type=%d", trinoType);
 
@@ -548,7 +555,7 @@ static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
                 return false;
             }
             for (i32 i = 0; i < count; i++) {
-                if (!buildResult(type, PyTuple_GetItem(input, i), buffer)) {
+                if (!buildResult(type, PyTuple_GetItem(input, i), buffer, false)) {
                     return false;
                 }
             }
@@ -564,11 +571,11 @@ static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
             bufferAppendI32(buffer, size);
             for (i32 i = 0; i < size; i++) {
                 *type = savedType;
-                if (!buildResult(type, PyList_GetItem(input, i), buffer)) {
+                if (!buildResult(type, PyList_GetItem(input, i), buffer, true)) {
                     return false;
                 }
             }
-            if (size == 0) {
+            if (*type == savedType && start != trinoReturnType) {
                 skipType(type);
             }
             return true;
@@ -586,10 +593,10 @@ static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
             Py_ssize_t pos = 0;
             while (PyDict_Next(input, &pos, &key, &value)) {
                 *type = savedType;
-                if (!buildResult(type, key, buffer)) {
+                if (!buildResult(type, key, buffer, false)) {
                     return false;
                 }
-                if (!buildResult(type, value, buffer)) {
+                if (!buildResult(type, value, buffer, false)) {
                     return false;
                 }
             }
@@ -1001,7 +1008,7 @@ u8* execute(const u8* data)
         .size = 1024,
         .used = 4,
     };
-    if (buildResult(&type, value, &buffer)) {
+    if (buildResult(&type, value, &buffer, false)) {
         result = buffer.data;
         *(i32*)result = buffer.used - 4;
     }
