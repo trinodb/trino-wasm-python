@@ -498,7 +498,8 @@ static void memoryError()
     trinoReturnError(EXCEEDED_FUNCTION_MEMORY_LIMIT, (u8*)message, strlen(message), NULL, 0);
 }
 
-static bool appendBytesAttr(PyObject* input, Buffer* buffer, const char* attr, const char* trinoType)
+static bool appendBytesAttr(
+    PyObject* input, Buffer* buffer, const char* attr, const char* trinoType, Py_ssize_t expectedSize)
 {
     PyObject* bytes = PyObject_GetAttrString(input, attr);
     if (bytes == NULL) {
@@ -508,6 +509,12 @@ static bool appendBytesAttr(PyObject* input, Buffer* buffer, const char* attr, c
     Py_ssize_t size;
     char* data;
     if (PyBytes_AsStringAndSize(bytes, &data, &size) == -1) {
+        Py_DECREF(bytes);
+        resultError(input, trinoType);
+        return false;
+    }
+    if (expectedSize && size != expectedSize) {
+        PyErr_Format(PyExc_ValueError, "expected %zd bytes for %s, got %zd", expectedSize, attr, size);
         Py_DECREF(bytes);
         resultError(input, trinoType);
         return false;
@@ -528,7 +535,7 @@ static bool appendIPv6Address(PyObject* input, Buffer* buffer)
         resultError(input, "IPADDRESS");
         return false;
     }
-    return appendBytesAttr(input, buffer, "packed", "IPADDRESS");
+    return appendBytesAttr(input, buffer, "packed", "IPADDRESS", 16);
 }
 
 static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
@@ -871,9 +878,15 @@ static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
                 resultError(input, "UUID");
                 return false;
             }
-            return appendBytesAttr(input, buffer, "bytes", "UUID");
+            return appendBytesAttr(input, buffer, "bytes", "UUID", 0);
         }
         case IPADDRESS: {
+            // Avoid formatting and parsing IPv6 text, but honor ipv6_mapped overrides on subclasses.
+            if (Py_IS_TYPE(input, _PyType_CAST(ipaddressV4Class))) {
+                static const u8 prefix[12] = { [10] = 0xff, [11] = 0xff };
+                bufferAppend(buffer, prefix, sizeof(prefix));
+                return appendBytesAttr(input, buffer, "packed", "IPADDRESS", 4);
+            }
             int isIPv4 = PyObject_IsInstance(input, ipaddressV4Class);
             if (isIPv4 == -1) {
                 resultError(input, "IPADDRESS");
