@@ -24,6 +24,10 @@ cmake --build ${TARGET_DIR} --verbose
 rm -rf "${TARGET_DIR}"/python
 
 cp -a ${PYTHON_PATH}/lib/python3.15 ${TARGET_DIR}/python
+
+# CPython already contains these frozen modules. Keep their source for tracebacks.
+rm -f "${TARGET_DIR}"/python/{_collections_abc,codecs,ntpath,os,posixpath,runpy,site,zipimport}.pyc
+
 cp /work/trino.py ${TARGET_DIR}/python/site-packages/
 
 wasi-vfs pack ${TARGET_DIR}/python-host.wasm \
