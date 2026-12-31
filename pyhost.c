@@ -276,7 +276,7 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
         }
         case DATE: {
             const i32 days = readI32(data);
-            const time_t time = days * (24 * 60 * 60);
+            const time_t time = (time_t)days * (24 * 60 * 60);
             const struct tm* t = gmtime(&time);
             return checked(PyDate_FromDate(t->tm_year + 1900, t->tm_mon + 1, t->tm_mday));
         }
