@@ -440,10 +440,19 @@ typedef struct
 static void bufferReserve(Buffer* buffer, const i32 required)
 {
     if (buffer->size < required) {
-        do {
-            buffer->size *= 2;
+        // A top-level string or binary payload is the last append. Rounding up
+        // can exhaust Wasm memory even when the result fits.
+        const u8* type = trinoReturnType;
+        const TrinoType resultType = readI32(&type);
+        if (resultType == VARCHAR || resultType == JSON || resultType == VARBINARY) {
+            buffer->size = required;
         }
-        while (buffer->size < required);
+        else {
+            do {
+                buffer->size *= 2;
+            }
+            while (buffer->size < required);
+        }
         buffer->data = xrealloc(buffer->data, buffer->size);
     }
 }
