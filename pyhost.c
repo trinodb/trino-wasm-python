@@ -228,7 +228,14 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
             for (i32 i = 0; i < count; i++) {
                 *type = savedType;
                 PyObject* key = doBuildArgs(type, data);
-                PyObject* value = doBuildArgs(type, data);
+                // Only the last entry needs to advance past the shared value type.
+                PyObject* value = Py_None;
+                if (**data == 0 && i + 1 < count) {
+                    *data += sizeof(i8);
+                }
+                else {
+                    value = doBuildArgs(type, data);
+                }
                 if (PyDict_SetItem(dict, key, value) == -1) {
                     PyErr_Print();
                     FATAL("Failed to set dictionary item");
@@ -577,10 +584,14 @@ static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
             PyObject* key;
             PyObject* value;
             Py_ssize_t pos = 0;
-            while (PyDict_Next(input, &pos, &key, &value)) {
+            for (i32 i = 0; PyDict_Next(input, &pos, &key, &value); i++) {
                 *type = savedType;
                 if (!buildResult(type, key, buffer)) {
                     return false;
+                }
+                if (value == Py_None && i + 1 < size) {
+                    bufferAppendI8(buffer, false);
+                    continue;
                 }
                 if (!buildResult(type, value, buffer)) {
                     return false;
