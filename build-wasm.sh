@@ -24,7 +24,15 @@ cmake --build ${TARGET_DIR} --verbose
 rm -rf "${TARGET_DIR}"/python
 
 cp -a ${PYTHON_PATH}/lib/python3.15 ${TARGET_DIR}/python
+
+# CPython already contains these frozen modules. Keep their source for tracebacks.
+rm -f "${TARGET_DIR}"/python/{_collections_abc,codecs,ntpath,os,posixpath,runpy,site,zipimport}.pyc
+
 cp /work/trino.py ${TARGET_DIR}/python/site-packages/
+
+# Imports fail in asyncio.base_events (no concurrent) and ctypes (no _ctypes).
+# Keep bytecode up to those failures to avoid compiling source under memory pressure.
+find "${TARGET_DIR}"/python/{asyncio,ctypes} -name '*.pyc' ! -name __init__.pyc ! -name base_events.pyc -delete
 
 wasi-vfs pack ${TARGET_DIR}/python-host.wasm \
     --dir ${TARGET_DIR}/python::/opt/wasi-python/lib/python3.15 \
