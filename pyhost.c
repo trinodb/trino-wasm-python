@@ -236,6 +236,10 @@ static PyObject* doBuildArgs(const u8** const type, const u8** const data)
                 Py_DECREF(key);
                 Py_DECREF(value);
             }
+            if (count == 0) {
+                skipType(type);
+                skipType(type);
+            }
             return dict;
         }
         case BOOLEAN: {
@@ -564,6 +568,9 @@ static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
                     return false;
                 }
             }
+            if (size == 0) {
+                skipType(type);
+            }
             return true;
         }
         case MAP: {
@@ -585,6 +592,10 @@ static bool buildResult(const u8** const type, PyObject* input, Buffer* buffer)
                 if (!buildResult(type, value, buffer)) {
                     return false;
                 }
+            }
+            if (size == 0) {
+                skipType(type);
+                skipType(type);
             }
             return true;
         }
